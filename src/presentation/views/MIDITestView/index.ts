@@ -1,0 +1,1 @@
+export { MIDITestView } from './MIDITestView';
