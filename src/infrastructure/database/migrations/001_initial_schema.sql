@@ -1,7 +1,3 @@
--- Initial database schema for Piano Path user statistics tracking
--- Created: 2026-01-22
-
--- Practice sessions table
 CREATE TABLE IF NOT EXISTS sessions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     start_time INTEGER NOT NULL,
@@ -16,7 +12,6 @@ CREATE TABLE IF NOT EXISTS sessions (
     created_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now') * 1000)
 );
 
--- Mistakes table (replaces localStorage mistakeHistory)
 CREATE TABLE IF NOT EXISTS mistakes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     session_id INTEGER NOT NULL,
@@ -28,7 +23,6 @@ CREATE TABLE IF NOT EXISTS mistakes (
     FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
 );
 
--- All notes played table
 CREATE TABLE IF NOT EXISTS notes_played (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     session_id INTEGER NOT NULL,
@@ -42,7 +36,6 @@ CREATE TABLE IF NOT EXISTS notes_played (
     FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
 );
 
--- Note-specific statistics (aggregated data)
 CREATE TABLE IF NOT EXISTS note_statistics (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     note_number INTEGER NOT NULL UNIQUE,
@@ -59,7 +52,6 @@ CREATE TABLE IF NOT EXISTS note_statistics (
     updated_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now') * 1000)
 );
 
--- Level progression history
 CREATE TABLE IF NOT EXISTS level_progression (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     session_id INTEGER NOT NULL,
@@ -72,7 +64,6 @@ CREATE TABLE IF NOT EXISTS level_progression (
     FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
 );
 
--- Practice summary (daily aggregates for analytics)
 CREATE TABLE IF NOT EXISTS practice_summary (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     practice_date TEXT NOT NULL UNIQUE,
@@ -88,7 +79,6 @@ CREATE TABLE IF NOT EXISTS practice_summary (
     updated_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now') * 1000)
 );
 
--- Velocity distribution tracking
 CREATE TABLE IF NOT EXISTS velocity_distribution (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     note_number INTEGER NOT NULL,
@@ -98,31 +88,22 @@ CREATE TABLE IF NOT EXISTS velocity_distribution (
     FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
 );
 
--- Indexes for query performance
-
--- Session queries
 CREATE INDEX IF NOT EXISTS idx_sessions_start_time ON sessions(start_time);
 CREATE INDEX IF NOT EXISTS idx_sessions_level ON sessions(level_at_start, level_at_end);
 
--- Mistake queries (critical for Level 6 adaptive logic)
 CREATE INDEX IF NOT EXISTS idx_mistakes_session ON mistakes(session_id);
 CREATE INDEX IF NOT EXISTS idx_mistakes_target_note ON mistakes(target_note);
 CREATE INDEX IF NOT EXISTS idx_mistakes_timestamp ON mistakes(timestamp);
 
--- Notes played queries
 CREATE INDEX IF NOT EXISTS idx_notes_session ON notes_played(session_id);
 CREATE INDEX IF NOT EXISTS idx_notes_number ON notes_played(note_number);
 CREATE INDEX IF NOT EXISTS idx_notes_timestamp ON notes_played(timestamp);
 CREATE INDEX IF NOT EXISTS idx_notes_correct ON notes_played(was_correct);
 
--- Note statistics queries
 CREATE INDEX IF NOT EXISTS idx_note_stats_note ON note_statistics(note_number);
 
--- Level progression queries
 CREATE INDEX IF NOT EXISTS idx_level_progression_session ON level_progression(session_id);
 
--- Practice summary queries
 CREATE INDEX IF NOT EXISTS idx_practice_summary_date ON practice_summary(practice_date);
 
--- Velocity distribution queries
 CREATE INDEX IF NOT EXISTS idx_velocity_note ON velocity_distribution(note_number);

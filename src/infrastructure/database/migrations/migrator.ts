@@ -7,7 +7,6 @@ interface MigrationRecord {
 }
 
 export async function runMigrations(db: Database.Database): Promise<void> {
-  // Create migrations tracking table
   db.exec(`
     CREATE TABLE IF NOT EXISTS migrations (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -16,12 +15,9 @@ export async function runMigrations(db: Database.Database): Promise<void> {
     );
   `);
 
-  // Get applied migrations
   const applied = db.prepare('SELECT name FROM migrations').all() as MigrationRecord[];
   const appliedSet = new Set(applied.map(m => m.name));
 
-  // Get migration files - look in dist/migrations after build
-  // __dirname will be 'dist' when running the compiled code
   const migrationsDir = path.join(__dirname, 'migrations');
 
   console.log('[Migration] Looking for migrations in:', migrationsDir);
@@ -35,7 +31,6 @@ export async function runMigrations(db: Database.Database): Promise<void> {
     .filter(f => f.endsWith('.sql'))
     .sort();
 
-  // Apply pending migrations
   for (const file of files) {
     if (appliedSet.has(file)) {
       console.log(`[Migration] Skipping ${file} (already applied)`);
