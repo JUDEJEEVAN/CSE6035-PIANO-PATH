@@ -95,26 +95,11 @@ export const MIDIDeviceSelector: React.FC<MIDIDeviceSelectorProps> = ({
                   }}
                 >
                   <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg flex items-center justify-center"
-                         style={{ background: selectedDeviceId === device.id ? '#7A42FE' : '#F2ECFF' }}>
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-                        <path d="M9 18V5l12-2v13" stroke={selectedDeviceId === device.id ? 'white' : '#7A42FE'}
-                              strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                        <circle cx="6" cy="18" r="3" stroke={selectedDeviceId === device.id ? 'white' : '#7A42FE'} strokeWidth="2"/>
-                        <circle cx="18" cy="16" r="3" stroke={selectedDeviceId === device.id ? 'white' : '#7A42FE'} strokeWidth="2"/>
-                      </svg>
-                    </div>
                     <div>
                       <div className="text-sm font-medium" style={{ color: '#37363D' }}>{device.name}</div>
                       <div className="text-xs" style={{ color: '#9D99A8' }}>{device.manufacturer}</div>
                     </div>
                   </div>
-                  {selectedDeviceId === device.id && (
-                    <span className="text-xs font-semibold px-3 py-1 rounded-full"
-                          style={{ background: '#7A42FE', color: 'white' }}>
-                      Selected
-                    </span>
-                  )}
                 </div>
               ))}
             </div>

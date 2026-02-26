@@ -5,7 +5,7 @@ import type { Song } from '@/shared/types/database';
 export type DrillConfig =
   | { type: 'standard' }
   | { type: 'mistake_focused' }
-  | { type: 'song'; songId: number; title: string; notes: number[] };
+  | { type: 'song'; songId: number; title: string; notes: number[]; durations: number[] };
 
 interface DrillSelectionViewProps {
   onStart: (config: DrillConfig) => void;
@@ -39,7 +39,7 @@ export const DrillSelectionView: React.FC<DrillSelectionViewProps> = ({ onStart,
           return;
         }
         const notes = await databaseClient.getSongNotes(selectedSongId);
-        onStart({ type: 'song', songId: selectedSongId, title: song.title, notes: notes.map(n => n.note_number) });
+        onStart({ type: 'song', songId: selectedSongId, title: song.title, notes: notes.map(n => n.note_number), durations: notes.map(n => n.duration_beats ?? 1) });
       } else if (selectedType === 'mistake_focused') {
         onStart({ type: 'mistake_focused' });
       } else {
@@ -116,10 +116,6 @@ export const DrillSelectionView: React.FC<DrillSelectionViewProps> = ({ onStart,
                       <div className="text-sm font-semibold" style={{ color: '#37363D' }}>Song: {song.title}</div>
                       <div className="text-xs mt-0.5" style={{ color: '#9D99A8' }}>Play the melody note by note</div>
                     </div>
-                    <span className="text-xs px-2 py-0.5 rounded-full ml-3 flex-shrink-0"
-                          style={{ background: '#F0FDF4', color: '#22C55E', border: '1px solid #BBF7D0' }}>
-                      {song.difficulty}
-                    </span>
                   </div>
                 </div>
               );

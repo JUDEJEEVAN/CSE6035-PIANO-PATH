@@ -126,9 +126,6 @@ export const UserSelectionView: React.FC<UserSelectionViewProps> = ({ onUserSele
                         </div>
                         <div>
                           <div className="text-base font-semibold" style={{ color: '#37363D' }}>{user.name}</div>
-                          <div className="text-xs" style={{ color: '#9D99A8' }}>
-                            Since {new Date(user.created_at).toLocaleDateString()}
-                          </div>
                         </div>
                       </div>
 

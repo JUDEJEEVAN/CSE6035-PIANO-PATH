@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { MIDIDeviceSelector, MIDINoteDisplay } from '@/presentation/components/midi';
 import { DrillSelectionView } from '@/presentation/views/DrillSelectionView';
 import type { DrillConfig } from '@/presentation/views/DrillSelectionView';
+import { midiService } from '@/infrastructure/midi';
 
 type AppState = 'device_select' | 'drill_select' | 'exercise';
 
@@ -11,9 +12,12 @@ interface MIDITestViewProps {
 }
 
 export const MIDITestView: React.FC<MIDITestViewProps> = ({ onLogout, onBackToDashboard }) => {
-  const [selectedDevice, setSelectedDevice] = useState(false);
-  const [appState, setAppState] = useState<AppState>('device_select');
+  const [selectedDevice, setSelectedDevice] = useState(() => midiService.isConnected());
+  const [appState, setAppState] = useState<AppState>(() =>
+    midiService.isConnected() ? 'drill_select' : 'device_select'
+  );
   const [drillConfig, setDrillConfig] = useState<DrillConfig>({ type: 'standard' });
+  const [songKey, setSongKey] = useState(0);
 
   const handleStartExercise = () => {
     setAppState('drill_select');
@@ -21,7 +25,13 @@ export const MIDITestView: React.FC<MIDITestViewProps> = ({ onLogout, onBackToDa
 
   const handleDrillSelected = (config: DrillConfig) => {
     setDrillConfig(config);
+    setSongKey(k => k + 1);
     setAppState('exercise');
+  };
+
+  const handleNextSong = (config: DrillConfig) => {
+    setDrillConfig(config);
+    setSongKey(k => k + 1); // force MIDINoteDisplay remount with fresh state
   };
 
   const navBar = (
@@ -91,7 +101,7 @@ export const MIDITestView: React.FC<MIDITestViewProps> = ({ onLogout, onBackToDa
                 : 'Play the notes shown on the staff with your MIDI keyboard'}
             </p>
           </div>
-          <MIDINoteDisplay drillConfig={drillConfig} />
+          <MIDINoteDisplay key={songKey} drillConfig={drillConfig} onNextSong={handleNextSong} />
         </div>
       </div>
     );

@@ -30,14 +30,14 @@ async function createWindow() {
 
 app.whenReady().then(async () => {
   try {
-    // Initialize database BEFORE creating window
+    // get the database ready before anything else loads
     await databaseService.initialize();
 
-    // Setup IPC handlers
+    // wire up the message handlers between the two processes
     setupDatabaseHandlers();
     setupMigrationHandlers();
 
-    // Create window
+    // open the app window
     createWindow();
 
     app.on('activate', () => {
@@ -52,7 +52,7 @@ app.whenReady().then(async () => {
 });
 
 app.on('window-all-closed', () => {
-  // Close database connection
+  // shut down the database cleanly when all windows close
   databaseService.close();
 
   if (process.platform !== 'darwin') {

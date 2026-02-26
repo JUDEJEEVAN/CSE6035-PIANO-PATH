@@ -1,5 +1,3 @@
-/**
- * Shared Utilities - Central export point
- */
+// all shared utilities exported from one place
 
 export * from './noteFormatter';

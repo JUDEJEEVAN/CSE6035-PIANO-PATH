@@ -14,21 +14,21 @@ export function setupMigrationHandlers() {
       const mistakeRepo = new MistakeRepository();
       const sessionRepo = new SessionRepository();
 
-      // Parse localStorage mistake history
+      // read the old mistake data that was saved in the browser
       const mistakeHistory: LocalStorageMistake[] = JSON.parse(localStorageData || '[]');
 
       if (mistakeHistory.length === 0) {
         return { success: true, migratedCount: 0 };
       }
 
-      // Create a migration session
+      // create a placeholder session to attach the old mistakes to
       const sessionId = sessionRepo.create({
         start_time: mistakeHistory[mistakeHistory.length - 1].timestamp,
         level_at_start: 1,
         score_at_start: 10
       });
 
-      // Update session with end time
+      // fill in the session end time so it looks like a real session
       sessionRepo.update(sessionId, {
         end_time: mistakeHistory[0].timestamp,
         level_at_end: 1,
@@ -38,7 +38,7 @@ export function setupMigrationHandlers() {
         wrong_notes: mistakeHistory.length
       });
 
-      // Migrate mistakes
+      // save each mistake into the database
       mistakeHistory.forEach(mistake => {
         mistakeRepo.create({
           session_id: sessionId,

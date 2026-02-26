@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { databaseClient } from '@/presentation/services/DatabaseClient';
-import { patternDetector } from '@/presentation/services/PatternDetector';
-import type { User, NoteStatistic, UserInsight } from '@/shared/types/database';
+import type { User, NoteStatistic } from '@/shared/types/database';
 
 interface UserDashboardViewProps {
   userId: number;
@@ -32,8 +31,6 @@ export const UserDashboardView: React.FC<UserDashboardViewProps> = ({
   const [user, setUser] = useState<User | null>(null);
   const [statistics, setStatistics] = useState<NoteStatistic[]>([]);
   const [confusedNotes, setConfusedNotes] = useState<Array<{ target_note: number; count: number }>>([]);
-  const [insights, setInsights] = useState<UserInsight[]>([]);
-  const [insightsLoading, setInsightsLoading] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -56,22 +53,6 @@ export const UserDashboardView: React.FC<UserDashboardViewProps> = ({
       console.error('[UserDashboardView] Error loading data:', err);
     } finally {
       setLoading(false);
-    }
-
-    // Load insights (analyze then fetch)
-    setInsightsLoading(true);
-    try {
-      const freshInsights = await patternDetector.analyzeAndSave(userId);
-      setInsights(freshInsights.slice(0, 3));
-    } catch (err) {
-      console.error('[UserDashboardView] Error loading insights:', err);
-      // Fallback: just fetch existing insights
-      try {
-        const existing = await databaseClient.getLatestInsights(userId, 3);
-        setInsights(existing);
-      } catch {}
-    } finally {
-      setInsightsLoading(false);
     }
   };
 
@@ -122,9 +103,6 @@ export const UserDashboardView: React.FC<UserDashboardViewProps> = ({
                 Welcome back, {user?.name}
               </h1>
             </div>
-            <p className="text-sm pl-12" style={{ color: '#9D99A8' }}>
-              Member since {user ? new Date(user.created_at).toLocaleDateString() : ''}
-            </p>
           </div>
           <div className="flex gap-3">
             <button
@@ -178,7 +156,6 @@ export const UserDashboardView: React.FC<UserDashboardViewProps> = ({
           {/* Most Confused Notes */}
           <div className="p-6" style={cardStyle}>
             <div className="flex items-center gap-2 mb-5">
-              <span className="w-2 h-2 rounded-full inline-block" style={{ background: '#FF4DC4' }} />
               <h2 className="text-base font-semibold" style={{ color: '#37363D' }}>Most Confused Notes</h2>
             </div>
             {confusedNotes.length === 0 ? (
@@ -191,7 +168,7 @@ export const UserDashboardView: React.FC<UserDashboardViewProps> = ({
                   <div key={note.target_note} className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
                       <span className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold"
-                            style={{ background: '#F9F5FF', color: '#7A42FE' }}>
+                            style={{ background: '#7A42FE', color: 'white' }}>
                         {index + 1}
                       </span>
                       <span className="text-sm font-medium" style={{ color: '#37363D' }}>
@@ -199,7 +176,7 @@ export const UserDashboardView: React.FC<UserDashboardViewProps> = ({
                       </span>
                     </div>
                     <span className="text-xs px-3 py-1 rounded-full font-medium"
-                          style={{ background: '#FFF0F8', color: '#FF4DC4', border: '1px solid #FFD6F0' }}>
+                          style={{ background: 'white', color: '#EF4444', border: '1px solid #EF4444' }}>
                       {note.count} mistakes
                     </span>
                   </div>
@@ -211,7 +188,6 @@ export const UserDashboardView: React.FC<UserDashboardViewProps> = ({
           {/* Weakest Notes */}
           <div className="p-6" style={cardStyle}>
             <div className="flex items-center gap-2 mb-5">
-              <span className="w-2 h-2 rounded-full inline-block" style={{ background: '#F59E0B' }} />
               <h2 className="text-base font-semibold" style={{ color: '#37363D' }}>Notes to Practice</h2>
             </div>
             {weakestNotes.length === 0 ? (
@@ -230,7 +206,7 @@ export const UserDashboardView: React.FC<UserDashboardViewProps> = ({
                       <div className="flex items-center justify-between mb-1.5">
                         <div className="flex items-center gap-3">
                           <span className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold"
-                                style={{ background: '#FFF7ED', color: '#F59E0B' }}>
+                                style={{ background: '#7A42FE', color: 'white' }}>
                             {index + 1}
                           </span>
                           <span className="text-sm font-medium" style={{ color: '#37363D' }}>
@@ -243,7 +219,7 @@ export const UserDashboardView: React.FC<UserDashboardViewProps> = ({
                       </div>
                       <div className="h-1 rounded-full ml-9" style={{ background: '#F2ECFF' }}>
                         <div className="h-1 rounded-full transition-all"
-                             style={{ width: barWidth, background: '#F59E0B' }} />
+                             style={{ width: barWidth, background: '#7A42FE' }} />
                       </div>
                     </div>
                   );
@@ -255,7 +231,6 @@ export const UserDashboardView: React.FC<UserDashboardViewProps> = ({
           {/* Strongest Notes */}
           <div className="p-6" style={cardStyle}>
             <div className="flex items-center gap-2 mb-5">
-              <span className="w-2 h-2 rounded-full inline-block" style={{ background: '#22C55E' }} />
               <h2 className="text-base font-semibold" style={{ color: '#37363D' }}>Your Strongest Notes</h2>
             </div>
             {strongestNotes.length === 0 ? (
@@ -274,7 +249,7 @@ export const UserDashboardView: React.FC<UserDashboardViewProps> = ({
                       <div className="flex items-center justify-between mb-1.5">
                         <div className="flex items-center gap-3">
                           <span className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold"
-                                style={{ background: '#F0FDF4', color: '#22C55E' }}>
+                                style={{ background: '#7A42FE', color: 'white' }}>
                             {index + 1}
                           </span>
                           <span className="text-sm font-medium" style={{ color: '#37363D' }}>
@@ -287,58 +262,7 @@ export const UserDashboardView: React.FC<UserDashboardViewProps> = ({
                       </div>
                       <div className="h-1 rounded-full ml-9" style={{ background: '#F2ECFF' }}>
                         <div className="h-1 rounded-full transition-all"
-                             style={{ width: barWidth, background: '#22C55E' }} />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* Insights */}
-          <div className="p-6 md:col-span-2" style={cardStyle}>
-            <div className="flex items-center justify-between mb-5">
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full inline-block" style={{ background: '#7A42FE' }} />
-                <h2 className="text-base font-semibold" style={{ color: '#37363D' }}>Insights</h2>
-              </div>
-              {insightsLoading && (
-                <span className="text-xs" style={{ color: '#9D99A8' }}>Analyzing...</span>
-              )}
-              {!insightsLoading && insights.length > 0 && (
-                <span className="text-xs" style={{ color: '#9D99A8' }}>Refreshed</span>
-              )}
-            </div>
-            {!insightsLoading && insights.length === 0 ? (
-              <p className="text-sm text-center py-6" style={{ color: '#9D99A8' }}>
-                Practice more to unlock personalised insights!
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {insights.map((insight, i) => {
-                  const icon = insight.insight_type === 'semitone_confusion' ? '⚡'
-                    : insight.insight_type === 'struggling_note' ? '🎯'
-                    : insight.insight_type === 'slow_note' ? '🐢'
-                    : '😴';
-                  const suggestion = insight.insight_type === 'semitone_confusion'
-                    ? 'Try: Mistake Drill to focus on this note pair'
-                    : insight.insight_type === 'struggling_note'
-                    ? 'Try: Mistake Drill to drill this note'
-                    : insight.insight_type === 'slow_note'
-                    ? 'Try: Scale Sequence (C→B) for muscle memory'
-                    : 'Try: shorter practice sessions';
-                  return (
-                    <div key={i} className="p-4 rounded-xl"
-                         style={{ background: '#F9F5FF', border: '1px solid #EDE5FF' }}>
-                      <div className="flex items-start gap-3">
-                        <span className="text-lg flex-shrink-0">{icon}</span>
-                        <div>
-                          <p className="text-sm font-medium" style={{ color: '#37363D' }}>
-                            {insight.detail_text}
-                          </p>
-                          <p className="text-xs mt-1" style={{ color: '#7A42FE' }}>{suggestion}</p>
-                        </div>
+                             style={{ width: barWidth, background: '#7A42FE' }} />
                       </div>
                     </div>
                   );
@@ -350,7 +274,6 @@ export const UserDashboardView: React.FC<UserDashboardViewProps> = ({
           {/* Performance Metrics */}
           <div className="p-6" style={cardStyle}>
             <div className="flex items-center gap-2 mb-5">
-              <span className="w-2 h-2 rounded-full inline-block" style={{ background: '#7A42FE' }} />
               <h2 className="text-base font-semibold" style={{ color: '#37363D' }}>Performance Metrics</h2>
             </div>
             {statistics.length === 0 ? (

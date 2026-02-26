@@ -10,4 +10,5 @@ export interface SongNote {
   song_id: number;
   position: number;
   note_number: number;
+  duration_beats: number;
 }

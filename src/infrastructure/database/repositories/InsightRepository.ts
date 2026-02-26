@@ -38,7 +38,7 @@ export class InsightRepository {
 
     const results: Array<{ type: string; noteNumber: number | null; relatedNote: number | null; confidence: number; detail: string }> = [];
 
-    // semitone confusion: notes where the user consistently plays the adjacent key
+    // find notes where the user keeps pressing the key right next to the correct one
     const semitone = this.db.prepare(`
       SELECT m.target_note, m.wrong_note, COUNT(*) as count
       FROM mistakes m
@@ -60,7 +60,7 @@ export class InsightRepository {
       });
     }
 
-    // struggling notes: low accuracy after a reasonable number of attempts
+    // find notes the user is still getting wrong a lot even after many tries
     const struggling = this.db.prepare(`
       SELECT
         correct.note_number,
@@ -101,7 +101,7 @@ export class InsightRepository {
       });
     }
 
-    // slow notes: significantly above average response time
+    // find notes where the user takes noticeably longer to respond than usual
     const avgRow = this.db.prepare(`
       SELECT AVG(CAST(time_to_press AS REAL)) as avg_time
       FROM notes_played np
@@ -134,7 +134,7 @@ export class InsightRepository {
       }
     }
 
-    // fatigue: accuracy drops in the later portion of practice history
+    // check if the user plays worse toward the end of their sessions over time
     const allNotes = this.db.prepare(`
       SELECT np.was_correct, np.timestamp
       FROM notes_played np

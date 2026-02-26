@@ -9,7 +9,7 @@ export class DatabaseService {
   private dbPath: string;
 
   private constructor() {
-    // Store database in app data directory
+    // put the database file in the standard app data folder
     const userDataPath = app.getPath('userData');
     this.dbPath = path.join(userDataPath, 'piano-path.db');
   }
@@ -29,10 +29,10 @@ export class DatabaseService {
     try {
       this.db = new Database(this.dbPath, { verbose: console.log });
 
-      // Enable foreign keys
+      // make sure related records stay in sync
       this.db.pragma('foreign_keys = ON');
 
-      // Run migrations
+      // bring the database schema up to date
       await runMigrations(this.db);
 
       console.log('[Database] Initialized successfully at:', this.dbPath);

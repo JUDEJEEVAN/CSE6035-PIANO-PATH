@@ -11,7 +11,7 @@ const App: React.FC = () => {
   const [currentView, setCurrentView] = useState<AppView>('login');
 
   useEffect(() => {
-    // Check if a user is already selected in localStorage
+    // see if someone already logged in before
     const userId = databaseClient.getCurrentUserId();
     if (userId) {
       setSelectedUserId(userId);

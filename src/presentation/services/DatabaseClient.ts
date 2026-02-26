@@ -16,9 +16,7 @@ import type {
   UserInsight
 } from '@/shared/types/database';
 
-/**
- * Client-side database service that communicates with main process via IPC
- */
+// talks to the database running in the main process by sending messages back and forth
 export class DatabaseClient {
   private static instance: DatabaseClient;
   private currentSessionId: number | null = null;
@@ -33,7 +31,7 @@ export class DatabaseClient {
     return DatabaseClient.instance;
   }
 
-  // User Management
+  // users
   async createUser(name: string): Promise<number> {
     const userId = await window.electronAPI.database.createUser({ name });
     console.log('[DatabaseClient] User created:', userId, name);
@@ -80,7 +78,7 @@ export class DatabaseClient {
     console.log('[DatabaseClient] Current user cleared');
   }
 
-  // Session Management
+  // sessions
   async startSession(level: number, score: number): Promise<number> {
     const userId = this.getCurrentUserId();
     if (!userId) {
@@ -138,7 +136,7 @@ export class DatabaseClient {
     }
   }
 
-  // Mistake Tracking
+  // mistakes
   async logMistake(targetNote: number, wrongNote: number, level: number, score: number): Promise<void> {
     if (!this.currentSessionId) {
       console.warn('[DatabaseClient] Cannot log mistake: no active session');
@@ -171,7 +169,7 @@ export class DatabaseClient {
     return window.electronAPI.database.getAllMistakeCounts(userId);
   }
 
-  // Note Tracking
+  // notes played
   async logNotePlayed(
     noteNumber: number,
     velocity: number,

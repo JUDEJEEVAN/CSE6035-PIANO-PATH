@@ -5,7 +5,10 @@ import { midiService } from '@/infrastructure/midi';
 import { databaseClient } from '@/presentation/services/DatabaseClient';
 import { patternDetector } from '@/presentation/services/PatternDetector';
 import type { DrillConfig } from '@/presentation/views/DrillSelectionView';
-import type { UserInsight } from '@/shared/types/database';
+import type { Song } from '@/shared/types/database';
+
+const PAGE_SIZE = 7;
+const BEAT_MS = 600; // quarter note at 100 BPM
 
 const isBlackKey = (noteNumber: number) => {
   const noteInOctave = noteNumber % 12;
@@ -53,7 +56,7 @@ const LEVEL_KEYS = {
   6: WHITE_KEYS
 };
 
-// y-coordinates for each note on the treble staff SVG
+// where each note sits vertically on the staff
 const NOTE_Y: Record<number, number> = {
   60: 207, 62: 193.5, 64: 180, 65: 165, 67: 150,
   69: 135, 71: 120,  72: 105, 74: 90,  76: 75, 77: 60
@@ -63,10 +66,11 @@ const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 
 
 interface MIDINoteDisplayProps {
   drillConfig: DrillConfig;
+  onNextSong?: (config: DrillConfig) => void;
 }
 
-export const MIDINoteDisplay: React.FC<MIDINoteDisplayProps> = ({ drillConfig }) => {
-  const { activeNotes, noteHistory, clearHistory } = useMIDINoteInput();
+export const MIDINoteDisplay: React.FC<MIDINoteDisplayProps> = ({ drillConfig, onNextSong }) => {
+  const { activeNotes } = useMIDINoteInput();
   const isListening = midiService.isConnected();
   const [lastPlayedNote, setLastPlayedNote] = useState<number | null>(null);
   const [directionInfo, setDirectionInfo] = useState<{ from: number; to: number; isUp: boolean } | null>(null);
@@ -87,8 +91,6 @@ export const MIDINoteDisplay: React.FC<MIDINoteDisplayProps> = ({ drillConfig })
   const [songCorrectCount, setSongCorrectCount] = useState(0);
   const [isShaking, setIsShaking] = useState(false);
 
-  const [activeHint, setActiveHint] = useState<UserInsight | null>(null);
-  const [hintDismissed, setHintDismissed] = useState(false);
 
   const [sessionStats, setSessionStats] = useState({ totalNotes: 0, correctNotes: 0, wrongNotes: 0 });
   const sessionStatsRef = useRef(sessionStats);
@@ -100,7 +102,7 @@ export const MIDINoteDisplay: React.FC<MIDINoteDisplayProps> = ({ drillConfig })
   useEffect(() => { scoreRef.current = score; }, [score]);
 
   const [targetShownTime, setTargetShownTime] = useState<number>(Date.now());
-  const [mostConfusedNotes, setMostConfusedNotes] = useState<Array<{ target_note: number; count: number }>>([]);
+  const [allSongs, setAllSongs] = useState<Song[]>([]);
 
   const getCurrentLevelKeys = async () => {
     if (level === 6) {
@@ -165,6 +167,15 @@ export const MIDINoteDisplay: React.FC<MIDINoteDisplayProps> = ({ drillConfig })
   const songIndexRef = useRef(songIndex);
   useEffect(() => { songIndexRef.current = songIndex; }, [songIndex]);
 
+  // tracks how long the player holds each note in song mode
+  type HoldState = 'waiting' | 'holding' | 'overdue';
+  const [noteHoldState, setNoteHoldState] = useState<HoldState>('waiting');
+  const noteHoldStateRef = useRef<HoldState>('waiting');
+  const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holdCompleteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [showHoldSnackbar, setShowHoldSnackbar] = useState(false);
+  const snackbarTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   useEffect(() => {
     localStorage.setItem('mistakeHistory', JSON.stringify(mistakeHistory));
   }, [mistakeHistory]);
@@ -175,16 +186,14 @@ export const MIDINoteDisplay: React.FC<MIDINoteDisplayProps> = ({ drillConfig })
       if (!databaseClient.getCurrentSessionId()) {
         await databaseClient.startSession(levelRef.current, scoreRef.current);
       }
-      const userId = databaseClient.getCurrentUserId();
-      if (userId) {
-        const hints = await databaseClient.getLatestInsights(userId, 1);
-        if (hints.length > 0) setActiveHint(hints[0]);
-      }
     };
 
     init();
 
     return () => {
+      if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+      if (holdCompleteTimerRef.current) clearTimeout(holdCompleteTimerRef.current);
+      if (snackbarTimerRef.current) clearTimeout(snackbarTimerRef.current);
       if (databaseClient.getCurrentSessionId()) {
         databaseClient.endSession(levelRef.current, scoreRef.current, sessionStatsRef.current);
         const userId = databaseClient.getCurrentUserId();
@@ -205,13 +214,7 @@ export const MIDINoteDisplay: React.FC<MIDINoteDisplayProps> = ({ drillConfig })
   }, []);
 
   useEffect(() => {
-    const load = async () => {
-      const notes = await databaseClient.getMostConfusedNotes(6);
-      setMostConfusedNotes(notes);
-    };
-    load();
-    const interval = setInterval(load, 5000);
-    return () => clearInterval(interval);
+    databaseClient.getAllSongs().then(setAllSongs).catch(console.error);
   }, []);
 
   useEffect(() => {
@@ -257,23 +260,42 @@ export const MIDINoteDisplay: React.FC<MIDINoteDisplayProps> = ({ drillConfig })
           setSessionStats(prev => ({ ...prev, totalNotes: prev.totalNotes + 1, correctNotes: prev.correctNotes + 1 }));
 
           if (drillConfig.type === 'song') {
-            setSongCorrectCount(prev => prev + 1);
-            const nextIndex = songIndexRef.current + 1;
+            // cancel anything left over from the previous note
+            if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+            if (holdCompleteTimerRef.current) clearTimeout(holdCompleteTimerRef.current);
 
-            setTimeout(() => {
-              setShowingCorrect(false);
-              setHasPlayedWrong(false);
-              setWrongPresses([]);
-              wrongNotesRef.current.clear();
+            // start counting how long the note needs to be held
+            const durationBeats = drillConfig.durations[songIndexRef.current] ?? 1;
+            const holdMs = durationBeats * BEAT_MS;
 
-              if (nextIndex >= drillConfig.notes.length) {
-                setShowSongComplete(true);
-              } else {
-                setSongIndex(nextIndex);
-                setTargetNote(drillConfig.notes[nextIndex]);
-                setTargetShownTime(Date.now());
-              }
-            }, correctDelay);
+            setNoteHoldState('holding');
+            noteHoldStateRef.current = 'holding';
+
+            holdTimerRef.current = setTimeout(() => {
+              // held long enough, signal the player they can let go
+              setNoteHoldState('overdue');
+              noteHoldStateRef.current = 'overdue';
+
+              // move to the next note after a short moment
+              holdCompleteTimerRef.current = setTimeout(() => {
+                const nextIndex = songIndexRef.current + 1;
+                setSongCorrectCount(prev => prev + 1); // only count notes the player held for the full time
+                setShowingCorrect(false);
+                setHasPlayedWrong(false);
+                setWrongPresses([]);
+                wrongNotesRef.current.clear();
+                setNoteHoldState('waiting');
+                noteHoldStateRef.current = 'waiting';
+
+                if (nextIndex >= drillConfig.notes.length) {
+                  setShowSongComplete(true);
+                } else {
+                  setSongIndex(nextIndex);
+                  setTargetNote(drillConfig.notes[nextIndex]);
+                  setTargetShownTime(Date.now());
+                }
+              }, 350);
+            }, holdMs);
           } else {
             if (!hasPlayedWrong) {
               console.log('First try! Adding 1 point');
@@ -332,14 +354,28 @@ export const MIDINoteDisplay: React.FC<MIDINoteDisplayProps> = ({ drillConfig })
 
     if (current.length < prev.length) {
       const released = prev.find(n => !current.some(c => c.noteNumber === n.noteNumber));
-      if (released && wrongNotesRef.current.has(released.noteNumber)) {
-        wrongNotesRef.current.delete(released.noteNumber);
+      if (released) {
+        // player let go of the right note before they were supposed to
+        if (drillConfig.type === 'song' && released.noteNumber === targetNote && noteHoldStateRef.current === 'holding') {
+          if (holdTimerRef.current) { clearTimeout(holdTimerRef.current); holdTimerRef.current = null; }
+          if (holdCompleteTimerRef.current) { clearTimeout(holdCompleteTimerRef.current); holdCompleteTimerRef.current = null; }
+          setNoteHoldState('waiting');
+          noteHoldStateRef.current = 'waiting';
+          setShowingCorrect(false);
+          // pop up a message telling them to hold longer
+          if (snackbarTimerRef.current) clearTimeout(snackbarTimerRef.current);
+          setShowHoldSnackbar(true);
+          snackbarTimerRef.current = setTimeout(() => setShowHoldSnackbar(false), 2200);
+        }
+        if (wrongNotesRef.current.has(released.noteNumber)) {
+          wrongNotesRef.current.delete(released.noteNumber);
+        }
       }
     }
 
     gamePrevNotesRef.current = new Map(activeNotes);
     console.log('=========================');
-  }, [activeNotes, targetNote, hasPlayedWrong, correctDelay, showingCorrect, score, songIndex]);
+  }, [activeNotes, targetNote, hasPlayedWrong, correctDelay, showingCorrect, score, songIndex, noteHoldState]);
 
   if (!isListening) {
     return (
@@ -384,29 +420,41 @@ export const MIDINoteDisplay: React.FC<MIDINoteDisplayProps> = ({ drillConfig })
 
   const renderSongStaff = () => {
     if (drillConfig.type !== 'song') return null;
-    const notes = drillConfig.notes;
-    const total = notes.length;
+
+    // only show a chunk of notes at a time so the staff doesn't get crowded
+    const page = Math.floor(songIndex / PAGE_SIZE);
+    const pageStart = page * PAGE_SIZE;
+    const pageNotes = drillConfig.notes.slice(pageStart, pageStart + PAGE_SIZE);
+    const indexInPage = songIndex - pageStart;
+
+    const total = pageNotes.length;
     const startX = 100;
-    const endX = 750;
+    const endX = 720;
     const spacing = total > 1 ? (endX - startX) / (total - 1) : 0;
 
     return (
       <svg viewBox="0 0 800 240" className="w-full">
         {staffLines}
         {trebleClef}
-        {notes.map((midi, idx) => {
+        {pageNotes.map((midi, idx) => {
           const x = total === 1 ? (startX + endX) / 2 : startX + idx * spacing;
           const y = NOTE_Y[midi] ?? 150;
-          const isCurrent = idx === songIndex;
-          const done = idx < songIndex;
+          const isCurrent = idx === indexInPage;
+          const done = idx < indexInPage;
           const name = NOTE_NAMES[midi % 12];
 
-          let fill = '#D6C4FF';
-          if (done) fill = '#22c55e';
-          if (isCurrent && showingCorrect) fill = '#22c55e';
-          else if (isCurrent) fill = '#7A42FE';
+          let fill: string;
+          let stroke: string;
 
-          const stroke = done ? '#16a34a' : isCurrent ? '#5B2FD4' : '#9D99A8';
+          if (done) {
+            fill = '#22c55e'; stroke = '#16a34a';
+          } else if (isCurrent) {
+            if (noteHoldState === 'holding') { fill = '#22c55e'; stroke = '#16a34a'; }
+            else if (noteHoldState === 'overdue') { fill = '#F59E0B'; stroke = '#D97706'; }
+            else { fill = '#7A42FE'; stroke = '#5B2FD4'; }
+          } else {
+            fill = '#D6C4FF'; stroke = '#9D99A8';
+          }
 
           return (
             <g key={idx}>
@@ -500,18 +548,14 @@ export const MIDINoteDisplay: React.FC<MIDINoteDisplayProps> = ({ drillConfig })
 
   return (
     <div className="space-y-5">
-      {activeHint && !hintDismissed && (
-        <div className="flex items-center justify-between px-4 py-3 rounded-xl"
-             style={{ background: '#F9F5FF', border: '1px solid #D6C4FF' }}>
-          <div className="flex items-center gap-2">
-            <span className="text-base">💡</span>
-            <span className="text-sm" style={{ color: '#5B2FD4' }}>{activeHint.detail_text}</span>
-          </div>
-          <button onClick={() => setHintDismissed(true)} className="ml-4 text-xs flex-shrink-0" style={{ color: '#9D99A8' }}>
-            ✕
-          </button>
+      {/* Hold-duration snackbar */}
+      {showHoldSnackbar && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-xl text-sm font-medium text-white shadow-lg transition-all"
+             style={{ background: '#1A1625', minWidth: '240px', textAlign: 'center' }}>
+          Hold the note for its full duration
         </div>
       )}
+
 
       <div style={card} className="p-6">
         <h3 className="text-base font-semibold mb-4" style={{ color: '#37363D' }}>Piano Reference</h3>
@@ -559,10 +603,6 @@ export const MIDINoteDisplay: React.FC<MIDINoteDisplayProps> = ({ drillConfig })
              style={{ background: 'rgba(55, 54, 61, 0.4)', backdropFilter: 'blur(4px)' }}>
           <div className="rounded-2xl p-8 max-w-md mx-4"
                style={{ background: 'white', border: '1px solid #F2ECFF', boxShadow: '0px 20px 60px 0px #7A42FE20' }}>
-            <div className="w-12 h-12 rounded-xl flex items-center justify-center mb-4"
-                 style={{ background: 'linear-gradient(135deg, #7A42FE, #9162FF)' }}>
-              <span className="text-xl">🎉</span>
-            </div>
             <h2 className="text-xl font-semibold mb-2" style={{ color: '#37363D' }}>Level Up!</h2>
             <p className="text-sm mb-6" style={{ color: '#9D99A8' }}>{levelUpMessage}</p>
             <button onClick={() => setShowLevelUpDialog(false)}
@@ -576,39 +616,68 @@ export const MIDINoteDisplay: React.FC<MIDINoteDisplayProps> = ({ drillConfig })
         </div>
       )}
 
-      {showSongComplete && (
-        <div className="fixed inset-0 flex items-center justify-center z-50"
-             style={{ background: 'rgba(55, 54, 61, 0.4)', backdropFilter: 'blur(4px)' }}>
-          <div className="rounded-2xl p-8 max-w-md mx-4"
-               style={{ background: 'white', border: '1px solid #F2ECFF', boxShadow: '0px 20px 60px 0px #7A42FE20' }}>
-            <div className="w-12 h-12 rounded-xl flex items-center justify-center mb-4"
-                 style={{ background: 'linear-gradient(135deg, #22c55e, #16a34a)' }}>
-              <span className="text-xl">🎵</span>
+      {showSongComplete && isSong && (() => {
+        const currentSongId = drillConfig.songId;
+        const sortedSongs = [...allSongs].sort((a, b) => a.id - b.id);
+        const nextSong = sortedSongs.find(s => s.id > currentSongId) ?? null;
+
+        const handlePlayAgain = () => {
+          setShowSongComplete(false);
+          setSongIndex(0);
+          setSongCorrectCount(0);
+          setNoteHoldState('waiting');
+          noteHoldStateRef.current = 'waiting';
+          setTargetNote(drillConfig.notes[0]);
+          setTargetShownTime(Date.now());
+        };
+
+        const handleNextSong = async () => {
+          if (!nextSong) return;
+          const notes = await databaseClient.getSongNotes(nextSong.id);
+          const config: DrillConfig = {
+            type: 'song',
+            songId: nextSong.id,
+            title: nextSong.title,
+            notes: notes.map(n => n.note_number),
+            durations: notes.map(n => n.duration_beats ?? 1),
+          };
+          onNextSong?.(config);
+        };
+
+        return (
+          <div className="fixed inset-0 flex items-center justify-center z-50"
+               style={{ background: 'rgba(55, 54, 61, 0.4)', backdropFilter: 'blur(4px)' }}>
+            <div className="rounded-2xl p-8 w-full max-w-xl mx-4"
+                 style={{ background: 'white', border: '1px solid #F2ECFF', boxShadow: '0px 20px 60px 0px #7A42FE20' }}>
+              <h2 className="text-xl font-semibold mb-1" style={{ color: '#37363D' }}>Song Complete!</h2>
+              <p className="text-sm mb-1" style={{ color: '#9D99A8' }}>You played {drillConfig.title}</p>
+              <p className="text-sm mb-6" style={{ color: '#9D99A8' }}>
+                {songCorrectCount} of {drillConfig.notes.length} notes held correctly
+              </p>
+              <div className="flex flex-col gap-3">
+                {nextSong && (
+                  <button
+                    onClick={handleNextSong}
+                    className="w-full py-3 rounded-xl text-sm font-semibold text-white transition-all duration-200"
+                    style={{ background: '#7A42FE' }}
+                    onMouseEnter={e => (e.currentTarget.style.background = '#6F3CE7')}
+                    onMouseLeave={e => (e.currentTarget.style.background = '#7A42FE')}>
+                    Next Song: {nextSong.title}
+                  </button>
+                )}
+                <button
+                  onClick={handlePlayAgain}
+                  className="w-full py-3 rounded-xl text-sm font-semibold transition-all duration-200"
+                  style={{ border: '1px solid #F2ECFF', color: '#37363D', background: 'white' }}
+                  onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.background = '#F7F5FF'; }}
+                  onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.background = 'white'; }}>
+                  Play Again
+                </button>
+              </div>
             </div>
-            <h2 className="text-xl font-semibold mb-2" style={{ color: '#37363D' }}>Song Complete!</h2>
-            {isSong && (
-              <p className="text-sm mb-2" style={{ color: '#9D99A8' }}>You played {drillConfig.title}</p>
-            )}
-            <p className="text-sm mb-6" style={{ color: '#9D99A8' }}>
-              {songCorrectCount}/{isSong ? drillConfig.notes.length : 0} notes correct
-            </p>
-            <button
-              onClick={() => {
-                setShowSongComplete(false);
-                setSongIndex(0);
-                setSongCorrectCount(0);
-                if (drillConfig.type === 'song') setTargetNote(drillConfig.notes[0]);
-                setTargetShownTime(Date.now());
-              }}
-              className="w-full py-3 rounded-xl text-sm font-semibold text-white transition-all duration-200"
-              style={{ background: '#22c55e' }}
-              onMouseEnter={e => (e.currentTarget.style.background = '#16a34a')}
-              onMouseLeave={e => (e.currentTarget.style.background = '#22c55e')}>
-              Play Again
-            </button>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       <div style={card} className="p-6">
         <div className="flex items-center justify-between mb-5">
@@ -639,18 +708,21 @@ export const MIDINoteDisplay: React.FC<MIDINoteDisplayProps> = ({ drillConfig })
         {isSong && (
           <div className="mt-3 text-center text-xs" style={{ color: '#9D99A8' }}>
             Note {songIndex + 1} of {drillConfig.notes.length}
+            {drillConfig.notes.length > PAGE_SIZE && (
+              <span className="ml-3">· Page {Math.floor(songIndex / PAGE_SIZE) + 1} of {Math.ceil(drillConfig.notes.length / PAGE_SIZE)}</span>
+            )}
           </div>
         )}
 
         {wrongPresses.length > 0 && (
-          <div className="mt-4 p-4 rounded-xl" style={{ background: '#FFF0F8', border: '1px solid #FFD6F0' }}>
-            <div className="text-xs font-semibold mb-2" style={{ color: '#FF4DC4' }}>Wrong Presses for Current Target:</div>
+          <div className="mt-4 p-4 rounded-xl" style={{ background: '#FEF2F2', border: '1px solid #FECACA' }}>
+            <div className="text-xs font-semibold mb-2" style={{ color: '#EF4444' }}>Wrong Presses for Current Target:</div>
             <div className="flex flex-wrap gap-2">
               {wrongPresses.map((n, idx) => {
                 const octave = Math.floor(n / 12) - 1;
                 return (
                   <span key={idx} className="px-3 py-1 rounded-full text-xs font-semibold"
-                        style={{ background: '#FFD6F0', color: '#C4006A' }}>
+                        style={{ background: '#FECACA', color: '#DC2626' }}>
                     {NOTE_NAMES[n % 12]}{octave}
                   </span>
                 );
@@ -691,88 +763,16 @@ export const MIDINoteDisplay: React.FC<MIDINoteDisplayProps> = ({ drillConfig })
         )}
       </div>
 
+      {/* Mistake Analysis — hidden for now
       <div style={card} className="p-6">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-base font-semibold" style={{ color: '#37363D' }}>Mistake Analysis</h3>
-          {mistakeHistory.length > 0 && (
-            <button
-              onClick={() => { setMistakeHistory([]); localStorage.removeItem('mistakeHistory'); }}
-              className="text-xs px-3 py-1.5 rounded-lg transition-all duration-200"
-              style={{ border: '1px solid #F2ECFF', color: '#9D99A8' }}
-              onMouseEnter={e => (e.currentTarget.style.color = '#37363D')}
-              onMouseLeave={e => (e.currentTarget.style.color = '#9D99A8')}>
-              Clear All
-            </button>
-          )}
-        </div>
-        {mistakeHistory.length === 0 ? (
-          <div className="text-center py-8 rounded-xl" style={{ border: '1px dashed #D6C4FF' }}>
-            <p className="text-sm" style={{ color: '#9D99A8' }}>No mistakes yet — keep practicing!</p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            <div className="text-sm" style={{ color: '#9D99A8' }}>
-              Total mistakes: <span className="font-semibold" style={{ color: '#37363D' }}>{mistakeHistory.length}</span>
-            </div>
-            <div className="space-y-2">
-              <div className="text-xs font-semibold mb-2" style={{ color: '#37363D' }}>Most Confused Notes:</div>
-              <div className="grid grid-cols-2 gap-2">
-                {mostConfusedNotes.length === 0 ? (
-                  <div className="col-span-2 text-sm" style={{ color: '#9D99A8' }}>No data yet</div>
-                ) : (
-                  mostConfusedNotes.map(({ target_note, count }) => {
-                    const octave = Math.floor(target_note / 12) - 1;
-                    return (
-                      <div key={target_note} className="flex items-center justify-between p-3 rounded-xl"
-                           style={{ background: '#FFF0F8', border: '1px solid #FFD6F0' }}>
-                        <span className="text-sm font-semibold" style={{ color: '#37363D' }}>
-                          {NOTE_NAMES[target_note % 12]}{octave}
-                        </span>
-                        <span className="text-xs font-medium" style={{ color: '#FF4DC4' }}>{count} mistakes</span>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-          </div>
-        )}
+        ...
       </div>
 
+      Note History — hidden for now
       <div style={card} className="p-6">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-base font-semibold" style={{ color: '#37363D' }}>Note History</h3>
-          {noteHistory.length > 0 && (
-            <button onClick={clearHistory}
-                    className="text-xs px-3 py-1.5 rounded-lg transition-all duration-200"
-                    style={{ border: '1px solid #F2ECFF', color: '#9D99A8' }}
-                    onMouseEnter={e => (e.currentTarget.style.color = '#37363D')}
-                    onMouseLeave={e => (e.currentTarget.style.color = '#9D99A8')}>
-              Clear
-            </button>
-          )}
-        </div>
-        {noteHistory.length === 0 ? (
-          <div className="text-center py-8 rounded-xl" style={{ border: '1px dashed #D6C4FF' }}>
-            <p className="text-sm" style={{ color: '#9D99A8' }}>No notes played yet</p>
-          </div>
-        ) : (
-          <div className="space-y-1.5 max-h-96 overflow-y-auto">
-            {noteHistory.map((note, index) => (
-              <div key={`${note.timestamp}-${index}`}
-                   className="flex items-center justify-between p-3 rounded-xl"
-                   style={{ background: '#FDFCFF', border: '1px solid #F2ECFF' }}
-                   role="listitem">
-                <span className="text-sm font-semibold min-w-[60px]" style={{ color: '#37363D' }}>
-                  {NoteFormatter.formatNote(note)}
-                </span>
-                <span className="text-xs" style={{ color: '#9D99A8' }}>vel: {note.velocity}</span>
-                <span className="text-xs font-mono" style={{ color: '#9D99A8' }}>#{note.noteNumber}</span>
-              </div>
-            ))}
-          </div>
-        )}
+        ...
       </div>
+      */}
     </div>
   );
 };
