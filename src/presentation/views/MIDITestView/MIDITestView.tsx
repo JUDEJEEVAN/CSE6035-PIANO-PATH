@@ -3,6 +3,7 @@ import { MIDIDeviceSelector, MIDINoteDisplay } from '@/presentation/components/m
 import { DrillSelectionView } from '@/presentation/views/DrillSelectionView';
 import type { DrillConfig } from '@/presentation/views/DrillSelectionView';
 import { midiService } from '@/infrastructure/midi';
+import pianoPathLogo from '@/assets/piano-path-logo.png';
 
 type AppState = 'device_select' | 'drill_select' | 'exercise';
 
@@ -37,15 +38,7 @@ export const MIDITestView: React.FC<MIDITestViewProps> = ({ onLogout, onBackToDa
   const navBar = (
     <div className="flex items-center justify-between mb-8">
       <div className="flex items-center gap-3">
-        <div className="w-8 h-8 rounded-lg flex items-center justify-center"
-             style={{ background: 'linear-gradient(135deg, #7A42FE, #9162FF)' }}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-            <path d="M9 18V5l12-2v13" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-            <circle cx="6" cy="18" r="3" stroke="white" strokeWidth="2"/>
-            <circle cx="18" cy="16" r="3" stroke="white" strokeWidth="2"/>
-          </svg>
-        </div>
-        <span className="text-sm font-semibold" style={{ color: '#37363D' }}>Piano Path</span>
+        <img src={pianoPathLogo} alt="Piano Path" className="h-9 w-auto" />
       </div>
       <div className="flex items-center gap-3">
         {onBackToDashboard && (

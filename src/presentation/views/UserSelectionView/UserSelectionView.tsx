@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { databaseClient } from '@/presentation/services/DatabaseClient';
 import type { User } from '@/shared/types/database';
+import pianoPathLogo from '@/assets/piano-path-logo.png';
 
 interface UserSelectionViewProps {
   onUserSelected: (userId: number) => void;
@@ -73,17 +74,11 @@ export const UserSelectionView: React.FC<UserSelectionViewProps> = ({ onUserSele
       <div className="w-full max-w-2xl">
         {/* Logo / Brand */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl mb-4"
-               style={{ background: 'linear-gradient(135deg, #7A42FE, #9162FF)' }}>
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M9 18V5l12-2v13" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-              <circle cx="6" cy="18" r="3" stroke="white" strokeWidth="2"/>
-              <circle cx="18" cy="16" r="3" stroke="white" strokeWidth="2"/>
-            </svg>
-          </div>
-          <h1 className="text-3xl font-light" style={{ color: '#37363D' }}>
-            Piano <span className="font-semibold" style={{ color: '#7A42FE' }}>Path</span>
-          </h1>
+          <img
+            src={pianoPathLogo}
+            alt="Piano Path"
+            className="mx-auto mb-4 h-28 w-auto"
+          />
           <p className="mt-2 text-sm font-normal" style={{ color: '#9D99A8' }}>
             Select your profile to continue
           </p>

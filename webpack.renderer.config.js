@@ -13,6 +13,10 @@ module.exports = {
     rules: [
       ...require('./webpack.rules'),
       {
+        test: /\.(png|jpe?g|gif)$/,
+        type: 'asset/inline'
+      },
+      {
         test: /\.tsx?$/,
         exclude: /node_modules/,
         use: {
